@@ -10,7 +10,7 @@ import com.alibaba.dashscope.aigc.multimodalconversation.MultiModalConversationP
 import com.alibaba.dashscope.aigc.multimodalconversation.MultiModalConversationResult;
 import com.alibaba.dashscope.common.MultiModalMessage;
 import com.github.benmanes.caffeine.cache.Cache;
-import com.guo.common.ChatSentinelHandler;
+import com.guo.config.ChatSentinelHandler;
 import com.guo.untils.LocalMemoryStore;
 import com.guo.service.chatService.ChatService;
 import com.guo.untils.QwenChatMessageBuilder;

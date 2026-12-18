@@ -1,4 +1,4 @@
-package com.guo.common;
+package com.guo.config;
 
 import com.alibaba.csp.sentinel.slots.block.BlockException;
 import com.github.benmanes.caffeine.cache.Cache;

@@ -3,6 +3,7 @@ package com.guo.controller;
 import com.guo.common.PageResult;
 import com.guo.common.ResponseResult;
 import com.guo.common.ResultCode;
+import com.guo.config.GlobalExceptionHandler;
 import com.guo.dto.KnowledgeIdDto;
 import com.guo.dto.KnowledgeQueryDto;
 import com.guo.dto.KnowledgeUpdateDto;
@@ -32,7 +33,7 @@ import java.nio.charset.StandardCharsets;
  * <p>
  * 提供 pdf / word / excel 文件的上传、列表、详情、下载、更新、删除接口。
  * 文件本体存储于 uploadFiles 目录，元数据存 MySQL。所有接口统一为 POST。
- * 异常统一交由 {@link com.guo.common.GlobalExceptionHandler} 处理，Controller 不再逐方法 try/catch。
+ * 异常统一交由 {@link GlobalExceptionHandler} 处理，Controller 不再逐方法 try/catch。
  *
  * @author gcs
  * @create 2026-09-29

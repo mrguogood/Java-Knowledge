@@ -1,6 +1,7 @@
-package com.guo.common;
+package com.guo.config;
 
-import com.guo.config.TraceIdFilter;
+import com.guo.common.ResponseResult;
+import com.guo.common.ResultCode;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
 import org.springframework.validation.BindException;
