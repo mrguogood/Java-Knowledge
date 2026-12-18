@@ -3,6 +3,8 @@ package com.guo.dto;
 import lombok.Data;
 import org.springframework.web.multipart.MultipartFile;
 
+import javax.validation.constraints.NotNull;
+
 /**
  * 知识文件上传请求参数
  * <p>
@@ -15,6 +17,7 @@ import org.springframework.web.multipart.MultipartFile;
 public class KnowledgeUploadDto {
 
     /** 上传文件（必填，仅支持 pdf / word / excel） */
+    @NotNull(message = "上传文件不能为空")
     private MultipartFile file;
 
     /** 知识标题（为空时使用原始文件名） */

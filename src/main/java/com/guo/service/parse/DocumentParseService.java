@@ -3,7 +3,6 @@ package com.guo.service.parse;
 import org.apache.tika.Tika;
 import org.apache.tika.exception.TikaException;
 import org.apache.tika.extractor.EmbeddedDocumentExtractor;
-import org.apache.tika.io.TikaInputStream;
 import org.apache.tika.metadata.Metadata;
 import org.apache.tika.parser.AutoDetectParser;
 import org.apache.tika.parser.ParseContext;
@@ -15,6 +14,8 @@ import org.xml.sax.SAXException;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * 文档解析服务
@@ -34,34 +35,43 @@ public class DocumentParseService {
     /** 最大解析文本长度：5MB，超过抛 SAXException，防 OOM */
     private static final int MAX_TEXT_LENGTH = 5 * 1024 * 1024;
 
-    private static final String[] ALLOWED_TYPES = {
-            "application/pdf",
-            "application/msword",
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            "text/plain",
-            "text/plain;charset=UTF-8"
-    };
+    /** 允许的 MIME 类型 → 业务类型标识（pdf / word / excel） */
+    private static final Map<String, String> MIME_TO_TYPE = new HashMap<>();
+
+    static {
+        MIME_TO_TYPE.put("application/pdf", "pdf");
+        MIME_TO_TYPE.put("application/msword", "word");                                                       // doc
+        MIME_TO_TYPE.put("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "word"); // docx
+        MIME_TO_TYPE.put("application/vnd.ms-excel", "excel");                                               // xls
+        MIME_TO_TYPE.put("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "excel");      // xlsx
+    }
 
     private final Tika tika = new Tika();
 
     /**
-     * 校验文件真实类型是否在白名单内（基于魔数，不信任 Content-Type/后缀名）
+     * 基于魔数（文件头部字节）检测文件真实类型，并返回归一化业务类型。
+     * 不信任 Content-Type 与文件名后缀，防止可执行文件改后缀伪装上传。
      *
      * @param inputStream 文件输入流
-     * @param fileName    原始文件名（辅助 Tika 识别）
+     * @param fileName    原始文件名（仅作为 Tika 识别的辅助提示，不决定结果）
+     * @return 归一化类型：pdf / word / excel
      * @throws IllegalArgumentException 类型不在白名单内
      */
-    public void assertAllowedType(TikaInputStream inputStream, String fileName) throws IOException {
+    public String detectAllowedType(InputStream inputStream, String fileName) throws IOException {
         if (inputStream == null) {
             throw new IllegalArgumentException("上传文件不能为空");
         }
         String contentType = tika.detect(inputStream, fileName);
-        for (String allowed : ALLOWED_TYPES) {
-            if (contentType != null && contentType.toLowerCase().startsWith(allowed.toLowerCase())) {
-                return;
-            }
+        if (contentType == null) {
+            throw new IllegalArgumentException("无法识别文件类型");
         }
-        throw new IllegalArgumentException("不支持的文件类型：" + contentType + "，仅支持 PDF/Word/文本");
+        // Tika 可能返回带参数的类型（如 "text/plain; charset=UTF-8"），取分号前的主类型
+        String mime = contentType.split(";")[0].trim().toLowerCase();
+        String type = MIME_TO_TYPE.get(mime);
+        if (type == null) {
+            throw new IllegalArgumentException("仅支持 pdf / word / excel 格式文件");
+        }
+        return type;
     }
 
     /**

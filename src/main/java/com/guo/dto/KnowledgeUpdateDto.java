@@ -3,6 +3,8 @@ package com.guo.dto;
 import lombok.Data;
 import org.springframework.web.multipart.MultipartFile;
 
+import javax.validation.constraints.NotNull;
+
 /**
  * 知识文件更新请求参数
  * <p>
@@ -16,6 +18,7 @@ import org.springframework.web.multipart.MultipartFile;
 public class KnowledgeUpdateDto {
 
     /** 记录主键ID（必填） */
+    @NotNull(message = "ID不能为空")
     private Long id;
 
     /** 知识标题 */

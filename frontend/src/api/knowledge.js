@@ -10,10 +10,21 @@ const apiClient = axios.create({
 
 apiClient.interceptors.response.use(
   (response) => {
-    return response.data
+    // 文件下载等 blob 响应直接返回二进制数据
+    if (response.config.responseType === 'blob') {
+      return response.data
+    }
+    const body = response.data
+    // 后端统一返回 { code, msg, data }，code === 200 才视为成功
+    if (body && body.code === 200) {
+      return body
+    }
+    const message = body?.msg || '请求失败'
+    console.error('业务失败：', message)
+    return Promise.reject(new Error(message))
   },
   (error) => {
-    const message = error.response?.data?.message || error.message || '请求失败'
+    const message = error.response?.data?.msg || error.response?.data?.message || error.message || '请求失败'
     console.error('API Error:', message)
     return Promise.reject(new Error(message))
   }

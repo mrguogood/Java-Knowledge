@@ -52,7 +52,7 @@ mybatis:
     map-underscore-to-camel-case: true   # 下划线自动转驼峰
     log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
 
-# 日志级别（本地开发打印 SQL）
-#logging:
-#  level:
-#    com.guo.mapper: debug
+# 日志格式：带上 traceId 便于全链路排查（配合 TraceIdFilter）
+logging:
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] [%X{traceId}] %-5level %logger{36} - %msg%n"

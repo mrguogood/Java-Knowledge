@@ -22,9 +22,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
-import java.util.Map;
 import java.util.Random;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 知识库文件管理服务实现
@@ -42,20 +40,6 @@ public class KnowledgeServiceImpl implements KnowledgeService {
     /** 上传根目录（默认项目根目录/uploadFiles） */
     @Value("${knowledge.upload-dir:${user.dir}/uploadFiles}")
     private String uploadDir;
-
-    /** 允许的文件类型扩展名 → 类型标识 */
-    private static final Map<String, String> EXT_TO_TYPE = new ConcurrentHashMap<>();
-
-    static {
-        // pdf
-        EXT_TO_TYPE.put("pdf", "pdf");
-        // word
-        EXT_TO_TYPE.put("doc", "word");
-        EXT_TO_TYPE.put("docx", "word");
-        // excel
-        EXT_TO_TYPE.put("xls", "excel");
-        EXT_TO_TYPE.put("xlsx", "excel");
-    }
 
     @Autowired
     private KnowledgeFileMapper knowledgeFileMapper;
@@ -76,16 +60,16 @@ public class KnowledgeServiceImpl implements KnowledgeService {
             throw new IllegalArgumentException("上传文件不能为空");
         }
 
-        // 2. 扩展名白名单校验
+        // 2. 基于魔数校验真实文件类型（不信任后缀名/Content-Type）
         String originalName = file.getOriginalFilename();
-        String ext = StringUtils.getFilenameExtension(originalName);
-        String fileType = ext == null ? null : EXT_TO_TYPE.get(ext.toLowerCase());
-        if (fileType == null) {
-            throw new IllegalArgumentException("仅支持 pdf / word / excel 格式文件");
-        }
+        String fileType = detectFileType(file, originalName);
 
-        // 3. 存储文件本体
+        // 3. 存储文件本体（扩展名仅用于磁盘命名，安全校验已由魔数完成）
         String baseName = StringUtils.stripFilenameExtension(originalName);
+        String ext = StringUtils.getFilenameExtension(originalName);
+        if (!StringUtils.hasText(ext)) {
+            ext = defaultExt(fileType);
+        }
         String random3 = String.valueOf(100 + new Random().nextInt(900));
         String storedName = baseName + random3 + System.currentTimeMillis() + "." + ext.toLowerCase();
         String relativePath = "uploadFiles/" + storedName;
@@ -142,14 +126,14 @@ public class KnowledgeServiceImpl implements KnowledgeService {
         // 如果带了新文件，先存盘再更新文件相关字段
         if (file != null && !file.isEmpty()) {
             String originalName = file.getOriginalFilename();
-            String ext = StringUtils.getFilenameExtension(originalName);
-            String fileType = ext == null ? null : EXT_TO_TYPE.get(ext.toLowerCase());
-            if (fileType == null) {
-                throw new IllegalArgumentException("仅支持 pdf / word / excel 格式文件");
-            }
+            String fileType = detectFileType(file, originalName);
 
-            // 3. 存储文件本体
+            // 存储文件本体（扩展名仅用于磁盘命名，安全校验已由魔数完成）
             String baseName = StringUtils.stripFilenameExtension(originalName);
+            String ext = StringUtils.getFilenameExtension(originalName);
+            if (!StringUtils.hasText(ext)) {
+                ext = defaultExt(fileType);
+            }
             String random3 = String.valueOf(100 + new Random().nextInt(900));
             String storedName = baseName + random3 + System.currentTimeMillis() + "." + ext.toLowerCase();
             saveToDisk(storedName, file);
@@ -213,6 +197,31 @@ public class KnowledgeServiceImpl implements KnowledgeService {
             }
         } catch (Exception e) {
             log.error("文档向量化失败，id: {}, 文件名: {}", entity.getId(), entity.getFileName(), e);
+        }
+    }
+
+    /**
+     * 基于魔数检测文件真实类型（委托 Tika），读取失败转为系统异常
+     */
+    private String detectFileType(MultipartFile file, String originalName) {
+        try (InputStream in = file.getInputStream()) {
+            return documentParseService.detectAllowedType(in, originalName);
+        } catch (IOException e) {
+            throw new IllegalStateException("文件读取失败", e);
+        }
+    }
+
+    /**
+     * 原文件名无后缀时，按业务类型给出默认磁盘扩展名
+     */
+    private String defaultExt(String fileType) {
+        switch (fileType) {
+            case "pdf":
+                return "pdf";
+            case "word":
+                return "docx";
+            default:
+                return "xlsx"; // excel
         }
     }
 

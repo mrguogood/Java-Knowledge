@@ -1,5 +1,6 @@
 package com.guo.common;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.Data;
 
 /**
@@ -7,6 +8,7 @@ import lombok.Data;
  * @param <T> 响应数据类型
  */
 @Data
+@JsonInclude(JsonInclude.Include.NON_NULL)
 public class ResponseResult<T> {
     /**
      * 响应码（200=成功，其他=失败）

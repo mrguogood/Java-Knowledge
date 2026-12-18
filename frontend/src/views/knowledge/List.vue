@@ -317,11 +317,11 @@ const handleSubmit = async () => {
   dialog.submitting = true
   try {
     if (dialog.isEdit) {
-      const res = await updateKnowledge(formData)
-      ElMessage.success(res?.msg || '更新成功')
+      await updateKnowledge(formData)
+      ElMessage.success('更新成功')
     } else {
-      const res = await uploadKnowledge(formData)
-      ElMessage.success(res?.msg || '上传成功')
+      await uploadKnowledge(formData)
+      ElMessage.success('上传成功')
     }
     dialog.uploadVisible = false
     pagination.page = 1
@@ -385,8 +385,8 @@ async function handleDownload(row) {
 /* ---------- 删除 ---------- */
 const handleDelete = async (row) => {
   try {
-    const res = await deleteKnowledge(row.id)
-    ElMessage.success(res?.msg || '删除成功')
+    await deleteKnowledge(row.id)
+    ElMessage.success('删除成功')
     // 删除当前页最后一条时回退一页
     if (knowledgeStore.knowledgeList.length === 1 && pagination.page > 1) {
       pagination.page -= 1
