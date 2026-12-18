@@ -101,7 +101,7 @@ public class KnowledgeController {
     @PostMapping("/download")
     public ResponseEntity<Resource> download(@RequestBody KnowledgeIdDto dto) {
         Long id = dto.getId();
-        KnowledgeFile entity = knowledgeService.detail(id);
+        KnowledgeFile entity = knowledgeService.getById(id);
         if (entity == null) {
             return ResponseEntity.notFound().build();
         }

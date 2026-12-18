@@ -23,9 +23,8 @@ public interface KnowledgeService {
      * @param category 分类
      * @param author   作者
      * @param status   状态
-     * @return 入库后的记录（含自增ID）
      */
-    KnowledgeFile upload(MultipartFile file, String title, String category, String author, String status);
+    void upload(MultipartFile file, String title, String category, String author, String status);
 
     /**
      * 分页条件查询
@@ -38,11 +37,16 @@ public interface KnowledgeService {
     KnowledgeFile detail(Long id);
 
     /**
+     * 根据 ID 查询记录（不增加浏览量，供下载等内部使用）
+     */
+    KnowledgeFile getById(Long id);
+
+    /**
      * 更新元信息（支持换文件重传）
      *
      * @param entity 只更新非空字段
      */
-    KnowledgeFile update(KnowledgeFile entity, MultipartFile file);
+    void update(KnowledgeFile entity, MultipartFile file);
 
     /**
      * 删除记录并清理物理文件

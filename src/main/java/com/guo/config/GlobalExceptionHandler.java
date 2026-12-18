@@ -8,6 +8,7 @@ import org.springframework.validation.BindException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 import javax.servlet.http.HttpServletRequest;
@@ -58,6 +59,12 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MissingServletRequestPartException.class)
     public ResponseResult<Object> handleMissingPart(MissingServletRequestPartException e) {
         return ResponseResult.fail(ResultCode.PARAM_ERROR.getCode(), "缺少必填参数：" + e.getRequestPartName());
+    }
+
+    /** 上传文件超过大小限制 */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseResult<Object> handleMaxUploadSize(MaxUploadSizeExceededException e) {
+        return ResponseResult.fail(ResultCode.PARAM_ERROR.getCode(), "文件大小超出限制（最大 50MB）");
     }
 
     /** 未知异常（系统异常）：记录完整堆栈 + 接口上下文 + traceId，返回通用提示 */
