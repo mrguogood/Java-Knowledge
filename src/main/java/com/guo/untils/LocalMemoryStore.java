@@ -1,6 +1,6 @@
 package com.guo.untils;
 
-import com.alibaba.dashscope.common.MultiModalMessage;
+import com.guo.common.ChatMessage;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -28,12 +28,12 @@ public class LocalMemoryStore {
     private static final int MAX_MESSAGES = 20;
 
     /** sessionId → 消息历史列表 */
-    private final ConcurrentHashMap<String, List<MultiModalMessage>> store = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, List<ChatMessage>> store = new ConcurrentHashMap<>();
 
     /**
      * 获取指定会话的历史消息列表（不存在则返回空列表）
      */
-    public List<MultiModalMessage> getHistory(String sessionId) {
+    public List<ChatMessage> getHistory(String sessionId) {
         return store.getOrDefault(sessionId, new ArrayList<>());
     }
 
@@ -43,8 +43,8 @@ public class LocalMemoryStore {
      * 追加后自动裁剪，确保总条数不超过 {@link #MAX_MESSAGES}，
      * 且第一条 system 消息永远不会被删。
      */
-    public void append(String sessionId, MultiModalMessage userMsg, MultiModalMessage assistantMsg) {
-        List<MultiModalMessage> history = store.computeIfAbsent(sessionId, k -> new ArrayList<>());
+    public void append(String sessionId, ChatMessage userMsg, ChatMessage assistantMsg) {
+        List<ChatMessage> history = store.computeIfAbsent(sessionId, k -> new ArrayList<>());
 
         // 加锁保证追加 + 裁剪的原子性
         synchronized (history) {
@@ -62,7 +62,7 @@ public class LocalMemoryStore {
      * rules[0] = system 人设 → 永远不动
      * rules[1..] = 历史对话 → 超出 max 时删最旧的
      */
-    private void trimHistory(List<MultiModalMessage> messages) {
+    private void trimHistory(List<ChatMessage> messages) {
         if (messages.size() <= MAX_MESSAGES) {
             return;
         }

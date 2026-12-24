@@ -5,35 +5,40 @@ import com.alibaba.csp.sentinel.SphU;
 import com.alibaba.csp.sentinel.Tracer;
 import com.alibaba.csp.sentinel.annotation.SentinelResource;
 import com.alibaba.csp.sentinel.slots.block.BlockException;
-import com.alibaba.dashscope.aigc.multimodalconversation.MultiModalConversation;
-import com.alibaba.dashscope.aigc.multimodalconversation.MultiModalConversationParam;
-import com.alibaba.dashscope.aigc.multimodalconversation.MultiModalConversationResult;
-import com.alibaba.dashscope.common.MultiModalMessage;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.benmanes.caffeine.cache.Cache;
+import com.guo.common.ChatMessage;
+import com.guo.config.AiProperties;
 import com.guo.config.ChatSentinelHandler;
-import com.guo.untils.LocalMemoryStore;
 import com.guo.service.chatService.ChatService;
-import com.guo.untils.QwenChatMessageBuilder;
+import com.guo.untils.AiHttpClient;
+import com.guo.untils.ChatMessageBuilder;
+import com.guo.untils.LocalMemoryStore;
 import com.guo.untils.RedisChatHistoryStore;
-import io.reactivex.Flowable;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 通义千问问答服务实现
+ * 大模型问答服务实现（多 provider 可切换）
+ * <p>
+ * 基于 OpenAI 兼容协议，通过 ai.active-provider 切换 siliconflow / qwen，
+ * 统一使用 HttpURLConnection 手写 HTTP / SSE 解析，不依赖厂商 SDK。
  *
  * @author gcs
- * @create 2026-09-22
  */
 @Slf4j
 @Service
-public class QwenChatServiceImpl implements ChatService {
+public class AiChatServiceImpl implements ChatService {
 
     @Autowired
     private Semaphore modelSemaphore;
@@ -45,18 +50,29 @@ public class QwenChatServiceImpl implements ChatService {
     private LocalMemoryStore localMemoryStore;
 
     @Autowired
-    private QwenChatMessageBuilder messageBuilder;
+    private ChatMessageBuilder messageBuilder;
 
     @Autowired
     private RedisChatHistoryStore redisChatHistoryStore;
+
+    @Autowired
+    private AiProperties aiProperties;
+
+    @Autowired
+    private AiHttpClient httpClient;
+
+    @Autowired
+    private ObjectMapper objectMapper;
 
     // ==================== 单轮对话（无记忆）====================
 
     @Override
     public String singleChat(String userMessage) throws Exception {
-        MultiModalConversationParam param = messageBuilder.buildParam(userMessage);
-        MultiModalConversationResult result = new MultiModalConversation().call(param);
-        return QwenChatMessageBuilder.extractContent(result);
+        AiProperties.ProviderConfig provider = aiProperties.getActiveProviderConfig();
+        Map<String, Object> body = buildChatBody(provider, messageBuilder.buildMessages(userMessage), false);
+        String url = provider.getBaseUrl() + "/chat/completions";
+        String resp = httpClient.postJson(url, provider.getApiKey(), body);
+        return extractContent(resp);
     }
 
     @Override
@@ -110,7 +126,7 @@ public class QwenChatServiceImpl implements ChatService {
     // ==================== 流式输出（无记忆）====================
 
     @Override
-    public void streamChat(String question, SseEmitter emitter){
+    public void streamChat(String question, SseEmitter emitter) {
         Entry entry = null;
         boolean acquired = false;
         try {
@@ -131,9 +147,9 @@ public class QwenChatServiceImpl implements ChatService {
                 return;
             }
 
-            // 流式调用大模型
-            MultiModalConversationParam param = messageBuilder.buildParam(question);
-            String fullAnswer = doStreamCall(param, emitter);
+            AiProperties.ProviderConfig provider = aiProperties.getActiveProviderConfig();
+            Map<String, Object> body = buildChatBody(provider, messageBuilder.buildMessages(question), true);
+            String fullAnswer = doStreamCall(provider, body, emitter);
 
             if (fullAnswer.length() > 0) {
                 chatAnswerCache.put(cacheKey, fullAnswer);
@@ -163,7 +179,7 @@ public class QwenChatServiceImpl implements ChatService {
     // ==================== 基础版：本地内存会话记忆（单机）====================
 
     @Override
-    public void streamChatWithLocalMemory(String question, String sessionId, SseEmitter emitter){
+    public void streamChatWithLocalMemory(String question, String sessionId, SseEmitter emitter) {
         Entry entry = null;
         boolean acquired = false;
         try {
@@ -177,16 +193,16 @@ public class QwenChatServiceImpl implements ChatService {
             }
 
             // 从本地内存获取历史消息
-            List<MultiModalMessage> history = localMemoryStore.getHistory(sessionId);
+            List<ChatMessage> history = localMemoryStore.getHistory(sessionId);
 
             // 如果是全新的会话，写入 system 人设
             if (history.isEmpty()) {
                 history.add(messageBuilder.buildSystemMsg());
             }
 
-            // 构建带记忆的请求参数
-            MultiModalConversationParam param = messageBuilder.buildMemoryParam(question, history);
-            String fullAnswer = doStreamCall(param, emitter);
+            AiProperties.ProviderConfig provider = aiProperties.getActiveProviderConfig();
+            Map<String, Object> body = buildChatBody(provider, messageBuilder.buildMemoryMessages(question, history), true);
+            String fullAnswer = doStreamCall(provider, body, emitter);
 
             // 将本轮问答追加到历史
             localMemoryStore.append(sessionId,
@@ -219,7 +235,7 @@ public class QwenChatServiceImpl implements ChatService {
     // ==================== 进阶版：Redis 分布式会话记忆 ====================
 
     @Override
-    public void streamChatWithRedisMemory(String question, String sessionId, SseEmitter emitter){
+    public void streamChatWithRedisMemory(String question, String sessionId, SseEmitter emitter) {
         if (!redisChatHistoryStore.isAvailable()) {
             log.warn("Redis 未配置，降级为本地记忆，session: {}", sessionId);
             streamChatWithLocalMemory(question, sessionId, emitter);
@@ -239,19 +255,19 @@ public class QwenChatServiceImpl implements ChatService {
             }
 
             // 从 Redis 获取历史消息（system 拼在最前）
-            List<MultiModalMessage> history = redisChatHistoryStore.getHistory(sessionId);
+            List<ChatMessage> history = redisChatHistoryStore.getHistory(sessionId);
 
             // 如果是全新的会话，写入 system 人设
             boolean isNew = history.isEmpty();
             if (isNew) {
-                MultiModalMessage systemMsg = messageBuilder.buildSystemMsg();
+                ChatMessage systemMsg = messageBuilder.buildSystemMsg();
                 history.add(systemMsg);
                 redisChatHistoryStore.initSession(sessionId, systemMsg);
             }
 
-            // 构建带记忆的请求参数
-            MultiModalConversationParam param = messageBuilder.buildMemoryParam(question, history);
-            String fullAnswer = doStreamCall(param, emitter);
+            AiProperties.ProviderConfig provider = aiProperties.getActiveProviderConfig();
+            Map<String, Object> body = buildChatBody(provider, messageBuilder.buildMemoryMessages(question, history), true);
+            String fullAnswer = doStreamCall(provider, body, emitter);
 
             // 将本轮 user + assistant 追加到 Redis
             redisChatHistoryStore.append(sessionId,
@@ -284,15 +300,34 @@ public class QwenChatServiceImpl implements ChatService {
     // ==================== 工具方法 ====================
 
     /**
-     * 执行流式调用，返回完整回答
+     * 构建 OpenAI 兼容的 chat/completions 请求体
      */
-    private String doStreamCall(MultiModalConversationParam param, SseEmitter emitter) throws Exception {
-        MultiModalConversation conv = new MultiModalConversation();
-        Flowable<MultiModalConversationResult> flow = conv.streamCall(param);
+    private Map<String, Object> buildChatBody(AiProperties.ProviderConfig provider, List<ChatMessage> messages, boolean stream) {
+        Map<String, Object> body = new HashMap<>();
+        body.put("model", provider.getChat().getModel());
+        body.put("temperature", provider.getChat().getTemperature());
+        body.put("max_tokens", provider.getChat().getMaxTokens());
+        body.put("stream", stream);
 
+        List<Map<String, String>> msgList = new ArrayList<>();
+        for (ChatMessage m : messages) {
+            Map<String, String> item = new HashMap<>();
+            item.put("role", m.getRole());
+            item.put("content", m.getContent());
+            msgList.add(item);
+        }
+        body.put("messages", msgList);
+        return body;
+    }
+
+    /**
+     * 执行流式调用（HttpURLConnection 手写 SSE 解析），返回完整回答
+     */
+    private String doStreamCall(AiProperties.ProviderConfig provider, Map<String, Object> body, SseEmitter emitter) throws Exception {
+        String url = provider.getBaseUrl() + "/chat/completions";
         StringBuilder fullAnswer = new StringBuilder();
-        flow.blockingForEach(result -> {
-            String chunk = QwenChatMessageBuilder.extractContent(result);
+        httpClient.streamJson(url, provider.getApiKey(), body, data -> {
+            String chunk = extractStreamContent(data);
             if (chunk.isEmpty()) {
                 return;
             }
@@ -300,6 +335,32 @@ public class QwenChatServiceImpl implements ChatService {
             emitter.send(SseEmitter.event().name("message").data(chunk.replace("\n", "__NL__")));
         });
         return fullAnswer.toString();
+    }
+
+    /**
+     * 从非流式响应中提取 assistant 文本
+     */
+    private String extractContent(String respJson) throws Exception {
+        JsonNode root = objectMapper.readTree(respJson);
+        JsonNode choices = root.path("choices");
+        if (!choices.isArray() || choices.size() == 0) {
+            return "";
+        }
+        JsonNode content = choices.get(0).path("message").path("content");
+        return content.isNull() ? "" : content.asText();
+    }
+
+    /**
+     * 从流式 chunk 中提取 delta 文本（某些 chunk 只有 finish_reason，需空值保护）
+     */
+    private String extractStreamContent(String data) throws Exception {
+        JsonNode root = objectMapper.readTree(data);
+        JsonNode choices = root.path("choices");
+        if (!choices.isArray() || choices.size() == 0) {
+            return "";
+        }
+        JsonNode delta = choices.get(0).path("delta").path("content");
+        return delta.isNull() ? "" : delta.asText();
     }
 
     /**

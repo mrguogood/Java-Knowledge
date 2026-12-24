@@ -1,6 +1,5 @@
 package com.guo.untils;
 
-import com.alibaba.dashscope.common.MultiModalMessage;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.guo.common.ChatMessage;
 import lombok.extern.slf4j.Slf4j;
@@ -9,8 +8,6 @@ import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
@@ -58,15 +55,15 @@ public class RedisChatHistoryStore {
     /**
      * 读取会话历史：system 拼在最前 + 对话列表
      */
-    public List<MultiModalMessage> getHistory(String sessionId) {
-        List<MultiModalMessage> history = new ArrayList<>();
+    public List<ChatMessage> getHistory(String sessionId) {
+        List<ChatMessage> history = new ArrayList<>();
 
         // 1. system 人设单独读
         String systemJson = redisTemplate.opsForValue().get(systemKey(sessionId));
         if (systemJson != null) {
             ChatMessage system = deserialize(systemJson, sessionId);
             if (system != null) {
-                history.add(toMultiModalMessage(system));
+                history.add(system);
             }
         }
 
@@ -77,7 +74,7 @@ public class RedisChatHistoryStore {
             for (String json : jsonList) {
                 ChatMessage cm = deserialize(json, sessionId);
                 if (cm != null) {
-                    history.add(toMultiModalMessage(cm));
+                    history.add(cm);
                 }
             }
         }
@@ -87,9 +84,8 @@ public class RedisChatHistoryStore {
     /**
      * 新会话初始化：写 system 人设 + 刷新 TTL
      */
-    public void initSession(String sessionId, MultiModalMessage systemMsg) {
-        String content = firstText(systemMsg);
-        String json = serialize(new ChatMessage(systemMsg.getRole(), content), sessionId);
+    public void initSession(String sessionId, ChatMessage systemMsg) {
+        String json = serialize(systemMsg, sessionId);
         if (json == null) {
             return;
         }
@@ -100,11 +96,11 @@ public class RedisChatHistoryStore {
     /**
      * 追加 user + assistant 到对话历史，并做裁剪、刷新 TTL
      */
-    public void append(String sessionId, MultiModalMessage userMsg, MultiModalMessage assistantMsg) {
+    public void append(String sessionId, ChatMessage userMsg, ChatMessage assistantMsg) {
         String history = historyKey(sessionId);
 
-        String userJson = serialize(new ChatMessage(userMsg.getRole(), firstText(userMsg)), sessionId);
-        String assistantJson = serialize(new ChatMessage(assistantMsg.getRole(), firstText(assistantMsg)), sessionId);
+        String userJson = serialize(userMsg, sessionId);
+        String assistantJson = serialize(assistantMsg, sessionId);
         if (userJson == null || assistantJson == null) {
             return;
         }
@@ -137,11 +133,6 @@ public class RedisChatHistoryStore {
         redisTemplate.expire(historyKey(sessionId), REDIS_SESSION_TTL_SECONDS, TimeUnit.SECONDS);
     }
 
-    private String firstText(MultiModalMessage msg) {
-        return msg.getContent() != null && !msg.getContent().isEmpty()
-                ? msg.getContent().get(0).get("text").toString() : "";
-    }
-
     private String serialize(ChatMessage msg, String sessionId) {
         try {
             return objectMapper.writeValueAsString(msg);
@@ -158,12 +149,5 @@ public class RedisChatHistoryStore {
             log.warn("Redis 消息反序列化失败，将跳过，session: {}", sessionId, e);
             return null;
         }
-    }
-
-    private MultiModalMessage toMultiModalMessage(ChatMessage cm) {
-        return MultiModalMessage.builder()
-                .role(cm.getRole())
-                .content(Arrays.asList(Collections.singletonMap("text", cm.getContent())))
-                .build();
     }
 }

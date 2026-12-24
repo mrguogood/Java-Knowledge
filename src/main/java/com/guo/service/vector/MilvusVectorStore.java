@@ -65,7 +65,7 @@ public class MilvusVectorStore {
     private Integer dimension;
 
     @Autowired
-    private DashScopeEmbeddingService embeddingService;
+    private EmbeddingService embeddingService;
 
     @Autowired
     private ChineseTextChunker chunker;

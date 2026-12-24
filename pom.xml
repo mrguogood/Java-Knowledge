@@ -45,24 +45,6 @@
             <optional>true</optional>
         </dependency>
 
-        <!-- 通义千问官方 SDK（Java 8+ 兼容） -->
-        <dependency>
-            <groupId>com.alibaba</groupId>
-            <artifactId>dashscope-sdk-java</artifactId>
-            <version>2.19.0</version>
-            <exclusions>
-                <!-- 排除其自带的 slf4j-simple 绑定与 slf4j-api 2.x，避免覆盖 Spring Boot 的 logback -->
-                <exclusion>
-                    <groupId>org.slf4j</groupId>
-                    <artifactId>slf4j-simple</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>org.slf4j</groupId>
-                    <artifactId>slf4j-api</artifactId>
-                </exclusion>
-            </exclusions>
-        </dependency>
-
         <!-- Sentinel 限流/熔断 -->
         <dependency>
             <groupId>com.alibaba.cloud</groupId>
@@ -129,7 +111,7 @@
         </dependency>
     </dependencies>
 
-    <!-- 统一 Netty 版本，避免 dashscope/milvus 与 Spring 官方依赖冲突导致 NoSuchFieldError -->
+    <!-- 统一 Netty 版本，避免 milvus 与 Spring 官方依赖冲突导致 NoSuchFieldError -->
     <dependencyManagement>
         <dependencies>
             <dependency>
@@ -145,7 +127,7 @@
                 <artifactId>protobuf-java</artifactId>
                 <version>3.24.0</version>
             </dependency>
-            <!-- 统一 SLF4J 版本到 Spring Boot 2.7 对应的 1.7.36：dashscope / tika 会引入 2.0.7，
+            <!-- 统一 SLF4J 版本到 Spring Boot 2.7 对应的 1.7.36：tika 会引入 2.0.7，
                  与 logback 1.2 不兼容，导致日志格式与 MDC 失效 -->
             <dependency>
                 <groupId>org.slf4j</groupId>
